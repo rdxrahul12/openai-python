@@ -569,8 +569,21 @@ class BaseClient(Generic[_HttpxClientT, _DefaultStreamT]):
         # Copied from httpx's `_merge_url` method.
         merge_url = URL(url)
         if merge_url.is_relative_url:
-            merge_raw_path = self.base_url.raw_path + merge_url.raw_path.lstrip(b"/")
-            return self.base_url.copy_with(raw_path=merge_raw_path)
+            # `raw_path` includes any query string, so split it off before
+            # concatenating to avoid appending the relative path onto the end of
+            # a query parameter value (see issue: base_url with query params).
+            base_path, base_sep, base_query = self.base_url.raw_path.partition(b"?")
+            merge_path, merge_sep, merge_query = merge_url.raw_path.partition(b"?")
+            merged_path = base_path + merge_path.lstrip(b"/")
+            merged_query = base_query
+            if merge_query:
+                merged_query = (
+                    merged_query + b"&" + merge_query if merged_query else merge_query
+                )
+            merged_raw_path = merged_path
+            if merged_query:
+                merged_raw_path = merged_raw_path + b"?" + merged_query
+            return self.base_url.copy_with(raw_path=merged_raw_path)
 
         return merge_url
 
